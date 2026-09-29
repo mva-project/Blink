@@ -1,0 +1,1217 @@
+<meta charset="utf-8">
+<title>Blink</title>
+<style>
+/* Layout concept: one full-height "workshop board" per game, term-cards look like
+   sanded plywood tags on a cork/kraft-paper backdrop. Bottom tab bar picks the game. */
+:root{
+  --bg:#F1ECDD;
+  --board:#E4DCC3;
+  --ink:#2B2B22;
+  --sub:#6B6754;
+  --accent:#3F7D5C;
+  --accent-2:#C7622A;
+  --card:#FFFDF6;
+  --line:#D8CFAE;
+  --good:#3F7D5C;
+  --bad:#B4472F;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#1C1B15;
+    --board:#26241B;
+    --ink:#EDE8D6;
+    --sub:#B4AD91;
+    --accent:#6FBF95;
+    --accent-2:#E39760;
+    --card:#2E2C21;
+    --line:#42402F;
+    --good:#6FBF95;
+    --bad:#E08268;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#1C1B15;
+  --board:#26241B;
+  --ink:#EDE8D6;
+  --sub:#B4AD91;
+  --accent:#6FBF95;
+  --accent-2:#E39760;
+  --card:#2E2C21;
+  --line:#42402F;
+  --good:#6FBF95;
+  --bad:#E08268;
+  color-scheme: dark;
+}
+
+*{box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:'Inter var','Inter',system-ui,-apple-system,sans-serif;
+  font-family:"Source Sans 3","Inter",system-ui,-apple-system,sans-serif;
+  display:flex;
+  flex-direction:column;
+  overflow-x:hidden;
+}
+h1,h2,h3,.display{
+  font-family:"Fraunces","Georgia",serif;
+  text-wrap:balance;
+}
+
+/* top bar */
+.topbar{
+  position:sticky;
+  top:env(safe-area-inset-top,0px);
+  z-index:20;
+  padding:14px 18px 10px;
+  background:var(--bg);
+  border-bottom:1px solid var(--line);
+}
+.topbar h1{
+  margin:0 0 2px;
+  font-size:1.35rem;
+  font-weight:700;
+  color:var(--ink);
+  letter-spacing:-0.01em;
+}
+.topbar p{
+  margin:0;
+  font-size:0.82rem;
+  color:var(--sub);
+}
+.lesson-select-btn{
+  margin-top:10px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  width:100%;
+  font-size:0.85rem;
+  font-weight:600;
+  padding:10px 14px;
+  border-radius:14px;
+  border:1px solid var(--line);
+  background:var(--card);
+  color:var(--ink);
+  font-family:inherit;
+  cursor:pointer;
+}
+.lesson-select-btn .chev{
+  color:var(--sub);
+  transition:transform .2s ease;
+  flex:0 0 auto;
+}
+.lesson-select-btn[aria-expanded="true"] .chev{transform:rotate(180deg);}
+.lesson-panel{
+  position:absolute;
+  top:100%;
+  left:18px;
+  right:18px;
+  margin-top:6px;
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:16px;
+  box-shadow:0 16px 40px -20px rgba(0,0,0,.45);
+  padding:6px;
+  z-index:25;
+  max-height:min(60vh, 420px);
+  overflow-y:auto;
+}
+.lesson-opt{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:10px 8px;
+  border-radius:10px;
+  font-size:0.88rem;
+  color:var(--ink);
+  cursor:pointer;
+}
+.lesson-opt:active{background:var(--bg);}
+.lesson-opt input{
+  width:19px;
+  height:19px;
+  accent-color:var(--accent);
+  flex:0 0 auto;
+}
+.lesson-opt-all{
+  font-weight:700;
+  border-bottom:1px solid var(--line);
+  margin-bottom:4px;
+  padding-bottom:12px;
+}
+
+/* main scroll area */
+main{
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  padding:18px 18px calc(96px + env(safe-area-inset-bottom,0px));
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+}
+
+.progress-row{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  font-size:0.78rem;
+  color:var(--sub);
+}
+.progress-track{
+  flex:1;
+  height:8px;
+  border-radius:99px;
+  background:var(--line);
+  overflow:hidden;
+}
+.progress-fill{
+  height:100%;
+  background:var(--accent);
+  border-radius:99px;
+  transition:width .35s ease;
+  width:0%;
+}
+.score-pill{
+  font-weight:700;
+  color:var(--ink);
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+
+/* ============ FLASHCARDS ============ */
+.game-panel{display:none; flex-direction:column; gap:16px; flex:1;}
+.game-panel.active{display:flex;}
+
+.flash-wrap{
+  flex:1;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  perspective:1200px;
+  min-height:260px;
+}
+.flash-card{
+  width:100%;
+  max-width:420px;
+  aspect-ratio:4/3;
+  position:relative;
+  transform-style:preserve-3d;
+  transition:transform .5s cubic-bezier(.2,.8,.2,1);
+  cursor:pointer;
+}
+.flash-card.flipped{transform:rotateY(180deg);}
+.flash-face{
+  position:absolute; inset:0;
+  border-radius:20px;
+  background:var(--card);
+  border:1px solid var(--line);
+  box-shadow:0 10px 30px -18px rgba(0,0,0,.35);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  padding:28px;
+  backface-visibility:hidden;
+}
+.flash-face.back{transform:rotateY(180deg);}
+.flash-face .tag{
+  position:absolute;
+  top:16px; left:18px;
+  font-size:0.68rem;
+  font-weight:700;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  color:var(--accent-2);
+}
+.flash-term{
+  font-family:"Fraunces",serif;
+  font-size:1.9rem;
+  font-weight:600;
+  color:var(--ink);
+}
+.flash-def{
+  font-size:1.05rem;
+  color:var(--ink);
+  line-height:1.4;
+}
+.flash-controls{
+  display:flex;
+  gap:10px;
+  justify-content:center;
+}
+.btn{
+  appearance:none;
+  border:none;
+  border-radius:14px;
+  padding:12px 18px;
+  font-size:0.92rem;
+  font-weight:700;
+  font-family:inherit;
+  cursor:pointer;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+.btn-primary{background:var(--accent); color:#fff;}
+.btn-ghost{background:var(--card); color:var(--ink); border:1px solid var(--line);}
+.btn-wide{flex:1; justify-content:center;}
+.btn:active{transform:scale(.97);}
+
+/* ============ QUIZ ============ */
+.quiz-question{
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:18px;
+  padding:20px;
+}
+.quiz-question .eyebrow{
+  font-size:0.72rem;
+  font-weight:700;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  color:var(--accent-2);
+  margin-bottom:8px;
+  display:block;
+}
+.quiz-question .term{
+  font-family:"Fraunces",serif;
+  font-size:1.5rem;
+  font-weight:600;
+}
+.quiz-options{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.quiz-opt{
+  text-align:left;
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:14px 16px;
+  font-size:0.95rem;
+  color:var(--ink);
+  font-family:inherit;
+  cursor:pointer;
+  line-height:1.4;
+}
+.quiz-opt.correct{border-color:var(--good); background:color-mix(in srgb, var(--good) 14%, var(--card));}
+.quiz-opt.wrong{border-color:var(--bad); background:color-mix(in srgb, var(--bad) 14%, var(--card));}
+.quiz-opt[disabled]{cursor:default;}
+.quiz-feedback{
+  min-height:1.2em;
+  font-size:0.9rem;
+  font-weight:700;
+}
+.quiz-feedback.good{color:var(--good);}
+.quiz-feedback.bad{color:var(--bad);}
+
+/* ============ MATCH ============ */
+.match-grid{
+  display:flex;
+  gap:10px;
+}
+.match-col{
+  flex:1;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.match-card{
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:12px;
+  font-size:0.82rem;
+  line-height:1.3;
+  min-height:78px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  cursor:pointer;
+  color:var(--ink);
+}
+.match-card.term{font-family:"Fraunces",serif; font-weight:600; font-size:0.95rem;}
+.match-card.selected{border-color:var(--accent-2); box-shadow:0 0 0 2px var(--accent-2) inset;}
+.match-card.solved{
+  background:color-mix(in srgb, var(--good) 16%, var(--card));
+  border-color:var(--good);
+  color:var(--sub);
+}
+.match-card.shake{animation:shake .3s;}
+@keyframes shake{
+  25%{transform:translateX(-4px);}
+  75%{transform:translateX(4px);}
+}
+
+/* ============ TYPE ============ */
+.type-card{
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:18px;
+  padding:20px;
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+}
+.type-def{font-size:1.05rem; line-height:1.45;}
+.type-input-row{display:flex; gap:8px;}
+#typeInput{
+  flex:1;
+  min-width:0;
+  padding:12px 14px;
+  border-radius:12px;
+  border:1px solid var(--line);
+  background:var(--bg);
+  color:var(--ink);
+  font-size:1rem;
+  font-family:inherit;
+}
+#typeInput:focus{outline:2px solid var(--accent);}
+.type-feedback{font-size:0.9rem; font-weight:700; min-height:1.2em;}
+.type-feedback.good{color:var(--good);}
+.type-feedback.bad{color:var(--bad);}
+.hint-row{font-size:0.8rem; color:var(--sub);}
+
+/* done state */
+.done-state{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  gap:10px;
+  padding:20px;
+}
+.done-state .big{font-family:"Fraunces",serif; font-size:2.2rem;}
+
+/* bottom nav */
+nav.tabbar{
+  position:fixed;
+  left:0; right:0; bottom:0;
+  z-index:30;
+  display:flex;
+  background:var(--card);
+  border-top:1px solid var(--line);
+  padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px));
+  gap:4px;
+}
+.tab-btn{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:3px;
+  background:none;
+  border:none;
+  font-family:inherit;
+  color:var(--sub);
+  font-size:0.68rem;
+  font-weight:700;
+  padding:6px 2px;
+  border-radius:12px;
+  cursor:pointer;
+}
+.tab-btn .ic{font-size:1.25rem; line-height:1;}
+.tab-btn.active{color:var(--accent);}
+.tab-btn.active .ic{transform:scale(1.08);}
+
+/* ============ WELCOME ============ */
+.welcome{
+  position:fixed;
+  inset:0;
+  z-index:200;
+  background:var(--bg);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:24px 18px calc(24px + env(safe-area-inset-bottom,0px));
+  overflow-y:auto;
+}
+.welcome[hidden]{display:none;}
+.welcome-card{
+  width:100%;
+  max-width:420px;
+  display:flex;
+  flex-direction:column;
+}
+.welcome-card h1{
+  margin:0 0 6px;
+  font-size:1.9rem;
+}
+.welcome-sub{
+  margin:0 0 20px;
+  font-size:0.88rem;
+  color:var(--sub);
+  line-height:1.45;
+}
+.welcome-label{
+  font-size:0.76rem;
+  font-weight:700;
+  color:var(--sub);
+  margin-bottom:6px;
+  text-transform:uppercase;
+  letter-spacing:.05em;
+}
+#nameInput{
+  padding:12px 14px;
+  border-radius:12px;
+  border:1px solid var(--line);
+  background:var(--card);
+  color:var(--ink);
+  font-size:1rem;
+  font-family:inherit;
+  margin-bottom:20px;
+}
+#nameInput:focus{outline:2px solid var(--accent);}
+.welcome-lesson-list{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:6px;
+  background:var(--card);
+  max-height:38vh;
+  overflow-y:auto;
+  margin-bottom:22px;
+}
+
+/* ============ TOAST ============ */
+.toast{
+  position:fixed;
+  left:50%;
+  bottom:calc(90px + env(safe-area-inset-bottom,0px));
+  transform:translateX(-50%) translateY(8px);
+  background:var(--ink);
+  color:var(--bg);
+  padding:11px 20px;
+  border-radius:999px;
+  font-size:0.86rem;
+  font-weight:700;
+  box-shadow:0 14px 34px -14px rgba(0,0,0,.5);
+  z-index:150;
+  opacity:0;
+  transition:opacity .25s ease, transform .25s ease;
+  pointer-events:none;
+  max-width:calc(100% - 36px);
+  text-align:center;
+}
+.toast[hidden]{display:none;}
+.toast.show{
+  opacity:1;
+  transform:translateX(-50%) translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce){
+  *{transition:none !important; animation:none !important;}
+}
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Source+Sans+3:wght@400;600;700&display=swap">
+
+<div class="welcome" id="welcomeScreen">
+  <div class="welcome-card">
+    <h1>Duurzaam Design</h1>
+    <p class="welcome-sub">Oefen de begrippenlijst met flashcards, quiz, memory en typen.</p>
+
+    <label class="welcome-label" for="nameInput">Hoe heet je?</label>
+    <input id="nameInput" type="text" placeholder="Jouw naam" autocomplete="off" maxlength="30">
+
+    <div class="welcome-label">Welke lessen wil je oefenen?</div>
+    <div class="welcome-lesson-list">
+      <label class="lesson-opt lesson-opt-all">
+        <input type="checkbox" id="welcomeAllCb">
+        <span>Alle lessen</span>
+      </label>
+      <div id="welcomeLessonList"></div>
+    </div>
+
+    <button class="btn btn-primary btn-wide" id="startBtn">Beginnen →</button>
+  </div>
+</div>
+
+<div class="topbar">
+  <h1>Duurzaam Design</h1>
+  <p>Begrippenlijst oefenen — kies lessen en een spel</p>
+  <button class="lesson-select-btn" id="lessonSelectBtn" type="button" aria-expanded="false" aria-haspopup="true">
+    <span id="lessonSelectLabel">Alle lessen</span>
+    <span class="chev">▾</span>
+  </button>
+  <div class="lesson-panel" id="lessonPanel" hidden>
+    <label class="lesson-opt lesson-opt-all">
+      <input type="checkbox" id="lessonAllCb">
+      <span>Alle lessen</span>
+    </label>
+    <div id="lessonList"></div>
+  </div>
+</div>
+
+<main>
+  <div class="progress-row">
+    <span id="progressLabel">0 / 0 geoefend</span>
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    <span class="score-pill" id="scorePill">★ 0</span>
+  </div>
+
+  <!-- FLASHCARDS -->
+  <section class="game-panel active" id="panel-flash">
+    <div class="flash-wrap">
+      <div class="flash-card" id="flashCard">
+        <div class="flash-face front">
+          <span class="tag" id="flashTagFront">BEGRIP</span>
+          <div class="flash-term" id="flashTerm">term</div>
+        </div>
+        <div class="flash-face back">
+          <span class="tag" id="flashTagBack">BETEKENIS</span>
+          <div class="flash-def" id="flashDef">definitie</div>
+        </div>
+      </div>
+    </div>
+    <div class="flash-controls">
+      <button class="btn btn-ghost btn-wide" id="flashPrev">← Vorige</button>
+      <button class="btn btn-primary btn-wide" id="flashNext">Volgende →</button>
+    </div>
+  </section>
+
+  <!-- QUIZ -->
+  <section class="game-panel" id="panel-quiz">
+    <div class="quiz-question">
+      <span class="eyebrow">Wat betekent dit begrip?</span>
+      <div class="term" id="quizTerm">term</div>
+    </div>
+    <div class="quiz-options" id="quizOptions"></div>
+    <div class="quiz-feedback" id="quizFeedback"></div>
+  </section>
+
+  <!-- MATCH -->
+  <section class="game-panel" id="panel-match">
+    <p style="margin:0;font-size:0.85rem;color:var(--sub)">Tik een begrip en de bijpassende betekenis.</p>
+    <div class="match-grid">
+      <div class="match-col" id="matchTermsCol"></div>
+      <div class="match-col" id="matchDefsCol"></div>
+    </div>
+  </section>
+
+  <!-- TYPE -->
+  <section class="game-panel" id="panel-type">
+    <div class="type-card">
+      <span class="eyebrow" style="font-size:0.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-2)">Typ het juiste begrip</span>
+      <div class="type-def" id="typeDef">definitie</div>
+      <div class="type-input-row">
+        <input id="typeInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="jouw antwoord…">
+        <button class="btn btn-primary" id="typeCheck">Check</button>
+      </div>
+      <div class="type-feedback" id="typeFeedback"></div>
+      <div class="hint-row" id="typeHint"></div>
+    </div>
+    <button class="btn btn-ghost" id="typeSkip">Overslaan →</button>
+  </section>
+</main>
+
+<nav class="tabbar">
+  <button class="tab-btn active" data-game="flash"><span class="ic">🪴</span>Kaarten</button>
+  <button class="tab-btn" data-game="quiz"><span class="ic">🎯</span>Quiz</button>
+  <button class="tab-btn" data-game="match"><span class="ic">🧩</span>Memory</button>
+  <button class="tab-btn" data-game="type"><span class="ic">⌨️</span>Typen</button>
+</nav>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function(){
+"use strict";
+
+const DATA = {
+  "Les 1: Coole constructies": [
+    ["buigkracht","De kracht waardoor iets doorbuigt of kromtrekt."],
+    ["constructie","Iets wat is gemaakt van twee of meer delen die aan elkaar vastzitten."],
+    ["duurzaam","Iets zo maken dat het goed is voor de aarde en de mensen, dieren en planten die erop leven."],
+    ["duwkracht","De kracht die ontstaat als iets ergens tegenaan duwt."],
+    ["energieverbruik","Hoeveel energie mensen gebruiken."],
+    ["hergebruiken","Oude spullen opnieuw gebruiken."],
+    ["kracht","Een actie die een voorwerp vervormt of laat bewegen."],
+    ["kwaliteit","Hoe goed iets is."],
+    ["recyclen","Van oude spullen of grondstoffen nieuwe producten maken."],
+    ["transport","Het verplaatsen van mensen of spullen van de ene plek naar de andere."],
+    ["trekkracht","De kracht waarmee iets ergens aan trekt, waardoor dit bijvoorbeeld uitrekt."],
+    ["vervuilend","Iets dat de natuur of de omgeving vies maakt."],
+    ["zwaartekracht","De aantrekkingskracht van de aarde, waardoor voorwerpen op de grond vallen of blijven staan."]
+  ],
+  "Les 2: De beste materialen": [
+    ["biologisch","Gemaakt zonder chemische bestrijdingsmiddelen of kunstmest, met respect voor dieren en natuur."],
+    ["materiaal","Alles waarmee je iets kunt maken."],
+    ["productie","Het maken van dingen (in een fabriek)."]
+  ],
+  "Les 3: Leve de fabriek?": [
+    ["fabriek","Een groot bedrijf waar met machines producten worden gemaakt."],
+    ["fabrieksarbeider","Iemand die in een fabriek werkt."],
+    ["fabrikant","Degene van wie de fabriek is."],
+    ["handel","Kopen, verkopen of ruilen van producten."],
+    ["industrie","Alle fabrieken bij elkaar."],
+    ["industriële revolutie","De overgang van producten met de hand maken naar producten met machines maken."],
+    ["spinnerij","Fabriek waar draden worden gemaakt, bijvoorbeeld van wol of katoen."],
+    ["stoommachine","Machine die stoom omzet in beweging."],
+    ["thuiswerker","Iemand die thuis werk verricht."],
+    ["weverij","Fabriek waar met weefmachines lappen stof worden gemaakt."]
+  ],
+  "Les 4: Kinderen aan het werk": [
+    ["arbeidskracht","Iemand die werkt of kan werken."],
+    ["armoede","Als mensen te weinig geld of spullen hebben om goed te kunnen leven."],
+    ["kinderarbeid","Wanneer kinderen de hele dag of zelfs 's nachts moeten werken."],
+    ["kinderwetje van Van Houten","Wet uit 1874 tegen kinderarbeid, bedacht door Samuel van Houten."],
+    ["leerplichtwet","Wet uit 1901 die bepaalt dat alle kinderen naar school moeten."],
+    ["thuisnijverheid","Als mensen thuis producten maken en die verkopen."]
+  ],
+  "Les 5: Mobiel binnenstebuiten": [
+    ["grondstof","Materiaal dat gebruikt wordt om een product van te maken, bijvoorbeeld hout of papier."],
+    ["mijnbouw","Het uit de grond halen van belangrijke stoffen, zoals goud of zout."],
+    ["producent","Iemand die of een bedrijf dat iets maakt of laat maken."],
+    ["produceren","Iets maken, vaak in een fabriek."],
+    ["winning van grondstoffen","Materialen uit de natuur of de grond halen om spullen van te maken."]
+  ],
+  "Les 6: Lekker online?": [
+    ["chemische bestrijdingsmiddelen","Giftige stoffen die boeren gebruiken om planten te beschermen tegen insecten, ziekten of onkruid."],
+    ["CO₂-uitstoot","De hoeveelheid koolstofdioxide (een gas) die mensen of machines in de lucht brengen."],
+    ["distributiecentrum","Een groot gebouw waar producten worden opgeslagen en naar winkels of klanten worden gestuurd."],
+    ["milieu-impact","Hoeveel effect iets heeft op de natuur, bijvoorbeeld door vervuiling."],
+    ["plantage","Een groot stuk land waar één soort gewas wordt verbouwd, zoals bananen of katoen."],
+    ["productieketen","Alle stappen die nodig zijn om een product te maken, van grondstof tot eindproduct."],
+    ["productieproces","De manier waarop een product wordt gemaakt, stap voor stap."],
+    ["sapconcentraat","Dik fruitsap waar het meeste water uit is gehaald, zodat het makkelijker te bewaren en te vervoeren is."],
+    ["smelterij","Een fabriek waar metalen of andere materialen worden verhit en gesmolten om er nieuwe dingen van te maken."],
+    ["waterverbruik","Hoeveel water mensen gebruiken."]
+  ]
+};
+
+const state = {
+  selectedLessons: new Set(Object.keys(DATA)),
+  userName: "",
+  streak: 0,
+  game: "flash",
+  flashIdx: 0,
+  flashFlipped: false,
+  quizIdx: 0,
+  quizOrder: [],
+  matchSel: [],
+  matchSolved: new Set(),
+  matchOrder: [],
+  matchTermLayout: [],
+  matchDefLayout: [],
+  typeIdx: 0,
+  typeOrder: [],
+  score: 0,
+  seen: new Set()
+};
+
+function shuffled(arr){
+  const a = arr.slice();
+  for(let i=a.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+
+function lessonShortLabel(les){ return les.replace(/^Les \d+: /,""); }
+
+function namePart(){ return state.userName ? `, ${state.userName}` : ""; }
+
+function currentTerms(){
+  const out = [];
+  Object.keys(DATA).forEach(les=>{
+    if(!state.selectedLessons.has(les)) return;
+    DATA[les].forEach(([term,def])=> out.push({term, def, les}));
+  });
+  return out;
+}
+
+function loadProgress(){
+  try{
+    const raw = localStorage.getItem("dd_progress");
+    if(raw){
+      const p = JSON.parse(raw);
+      state.score = p.score||0;
+      state.seen = new Set(p.seen||[]);
+      state.userName = p.userName||"";
+      if(Array.isArray(p.selectedLessons) && p.selectedLessons.length){
+        state.selectedLessons = new Set(p.selectedLessons.filter(les=>DATA[les]));
+      }
+    }
+  }catch(e){}
+}
+function saveProgress(){
+  try{
+    localStorage.setItem("dd_progress", JSON.stringify({
+      score:state.score,
+      seen:[...state.seen],
+      userName:state.userName,
+      selectedLessons:[...state.selectedLessons]
+    }));
+  }catch(e){}
+}
+function markSeen(key){
+  state.seen.add(key);
+  updateHeader();
+  saveProgress();
+}
+function addScore(n){
+  state.score = Math.max(0, state.score+n);
+  updateHeader();
+  saveProgress();
+}
+
+/* ---------- ENCOURAGEMENT ---------- */
+function showToast(msg, ms=1800){
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.hidden = false;
+  requestAnimationFrame(()=> el.classList.add("show"));
+  clearTimeout(el._t);
+  el._t = setTimeout(()=>{
+    el.classList.remove("show");
+    setTimeout(()=>{ el.hidden = true; }, 250);
+  }, ms);
+}
+const STREAK_MILESTONES = [3,5,10,15,20,25,30,40,50];
+function handleCorrect(){
+  addScore(1);
+  state.streak = (state.streak||0)+1;
+  if(STREAK_MILESTONES.includes(state.streak)){
+    showToast(`🔥 ${state.streak} goed op rij${namePart()}!`, 2400);
+  }
+}
+function handleWrong(){
+  state.streak = 0;
+}
+
+function updateHeader(){
+  const terms = currentTerms();
+  const total = terms.length;
+  const seenCount = terms.filter(t=>state.seen.has(t.les+"|"+t.term)).length;
+  document.getElementById("progressLabel").textContent = `${seenCount} / ${total} geoefend`;
+  document.getElementById("progressFill").style.width = (total? (seenCount/total*100):0) + "%";
+  document.getElementById("scorePill").textContent = "★ " + state.score;
+}
+
+/* ---------- LESSON SELECTION ---------- */
+function updateLessonButtonLabel(){
+  const label = document.getElementById("lessonSelectLabel");
+  const all = Object.keys(DATA);
+  if(state.selectedLessons.size === all.length){
+    label.textContent = "Alle lessen";
+  } else if(state.selectedLessons.size === 1){
+    label.textContent = lessonShortLabel([...state.selectedLessons][0]);
+  } else {
+    label.textContent = `${state.selectedLessons.size} lessen geselecteerd`;
+  }
+}
+
+function renderLessonOptions(listEl, allCbEl){
+  listEl.innerHTML = "";
+  Object.keys(DATA).forEach(les=>{
+    const label = document.createElement("label");
+    label.className = "lesson-opt";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = state.selectedLessons.has(les);
+    cb.addEventListener("change", ()=>{
+      if(cb.checked){
+        state.selectedLessons.add(les);
+      } else {
+        if(state.selectedLessons.size<=1){ cb.checked = true; return; }
+        state.selectedLessons.delete(les);
+      }
+      onLessonSelectionChange();
+    });
+    const span = document.createElement("span");
+    span.textContent = lessonShortLabel(les);
+    label.appendChild(cb);
+    label.appendChild(span);
+    listEl.appendChild(label);
+  });
+  allCbEl.checked = state.selectedLessons.size === Object.keys(DATA).length;
+}
+
+function refreshLessonUIs(){
+  renderLessonOptions(document.getElementById("lessonList"), document.getElementById("lessonAllCb"));
+  renderLessonOptions(document.getElementById("welcomeLessonList"), document.getElementById("welcomeAllCb"));
+  updateLessonButtonLabel();
+}
+
+function onLessonSelectionChange(){
+  refreshLessonUIs();
+  resetAllGames();
+}
+
+function wireAllCheckbox(cbEl){
+  cbEl.addEventListener("change", ()=>{
+    if(cbEl.checked){
+      state.selectedLessons = new Set(Object.keys(DATA));
+    } else {
+      state.selectedLessons = new Set([Object.keys(DATA)[0]]);
+    }
+    onLessonSelectionChange();
+  });
+}
+
+function initLessonPicker(){
+  const btn = document.getElementById("lessonSelectBtn");
+  const panel = document.getElementById("lessonPanel");
+
+  btn.addEventListener("click", ()=>{
+    const willOpen = panel.hidden;
+    panel.hidden = !willOpen;
+    btn.setAttribute("aria-expanded", String(willOpen));
+  });
+  document.addEventListener("click", (e)=>{
+    if(panel.hidden) return;
+    if(panel.contains(e.target) || btn.contains(e.target)) return;
+    panel.hidden = true;
+    btn.setAttribute("aria-expanded","false");
+  });
+
+  wireAllCheckbox(document.getElementById("lessonAllCb"));
+  wireAllCheckbox(document.getElementById("welcomeAllCb"));
+
+  refreshLessonUIs();
+}
+
+/* ---------- WELCOME SCREEN ---------- */
+function initWelcomeScreen(){
+  const nameInput = document.getElementById("nameInput");
+  nameInput.value = state.userName;
+  document.getElementById("startBtn").addEventListener("click", ()=>{
+    state.userName = nameInput.value.trim();
+    saveProgress();
+    document.getElementById("welcomeScreen").hidden = true;
+    updateHeader();
+  });
+}
+
+/* ---------- FLASHCARDS ---------- */
+function initFlash(){
+  state.flashIdx = 0;
+  state.flashFlipped = false;
+  renderFlash();
+}
+function renderFlash(){
+  const terms = currentTerms();
+  const item = terms[state.flashIdx];
+  document.getElementById("flashTerm").textContent = item.term;
+  document.getElementById("flashDef").textContent = item.def;
+  const card = document.getElementById("flashCard");
+  card.classList.toggle("flipped", state.flashFlipped);
+}
+document.getElementById("flashCard").addEventListener("click", ()=>{
+  state.flashFlipped = !state.flashFlipped;
+  renderFlash();
+  if(state.flashFlipped){
+    const item = currentTerms()[state.flashIdx];
+    markSeen(item.les+"|"+item.term);
+  }
+});
+document.getElementById("flashNext").addEventListener("click", ()=>{
+  const terms = currentTerms();
+  state.flashIdx = (state.flashIdx+1) % terms.length;
+  state.flashFlipped = false;
+  renderFlash();
+});
+document.getElementById("flashPrev").addEventListener("click", ()=>{
+  const terms = currentTerms();
+  state.flashIdx = (state.flashIdx-1+terms.length) % terms.length;
+  state.flashFlipped = false;
+  renderFlash();
+});
+
+/* ---------- QUIZ ---------- */
+function initQuiz(){
+  state.quizOrder = shuffled(currentTerms().map((_,i)=>i));
+  state.quizIdx = 0;
+  renderQuiz();
+}
+function renderQuiz(){
+  const terms = currentTerms();
+  const feedback = document.getElementById("quizFeedback");
+  feedback.textContent = "";
+  feedback.className = "quiz-feedback";
+  if(state.quizIdx >= state.quizOrder.length){
+    showDone("panel-quiz", "Quiz klaar! 🎯", ()=>initQuiz());
+    return;
+  }
+  const idx = state.quizOrder[state.quizIdx];
+  const item = terms[idx];
+  document.getElementById("quizTerm").textContent = item.term;
+
+  const others = terms.filter((_,i)=>i!==idx).map(t=>t.def);
+  const wrongDefs = shuffled(others).slice(0, Math.min(3, others.length));
+  const options = shuffled([item.def, ...wrongDefs]);
+
+  const optWrap = document.getElementById("quizOptions");
+  optWrap.innerHTML = "";
+  options.forEach(opt=>{
+    const b = document.createElement("button");
+    b.className = "quiz-opt";
+    b.textContent = opt;
+    b.addEventListener("click", ()=>{
+      const correct = opt === item.def;
+      [...optWrap.children].forEach(c=>c.disabled = true);
+      if(correct){
+        b.classList.add("correct");
+        feedback.textContent = `Goed zo${namePart()}! ✅`;
+        feedback.className = "quiz-feedback good";
+        handleCorrect();
+      } else {
+        b.classList.add("wrong");
+        [...optWrap.children].find(c=>c.textContent===item.def)?.classList.add("correct");
+        feedback.textContent = `Niet helemaal${namePart()} — onthoud: ${item.def}`;
+        feedback.className = "quiz-feedback bad";
+        handleWrong();
+      }
+      markSeen(item.les+"|"+item.term);
+      setTimeout(()=>{
+        state.quizIdx++;
+        renderQuiz();
+      }, correct ? 900 : 1800);
+    });
+    optWrap.appendChild(b);
+  });
+}
+
+/* ---------- MATCH ---------- */
+function initMatch(){
+  const terms = currentTerms();
+  const setSize = Math.min(4, terms.length);
+  const chosen = shuffled(terms.map((_,i)=>i)).slice(0, setSize);
+  state.matchOrder = chosen;
+  state.matchSolved = new Set();
+  state.matchSel = [];
+
+  state.matchTermLayout = shuffled(chosen).map(i=>({idx:i, kind:"term", label:terms[i].term}));
+  state.matchDefLayout = shuffled(chosen).map(i=>({idx:i, kind:"def", label:terms[i].def}));
+
+  renderMatch();
+}
+function renderMatch(){
+  const termsCol = document.getElementById("matchTermsCol");
+  const defsCol = document.getElementById("matchDefsCol");
+  termsCol.innerHTML = "";
+  defsCol.innerHTML = "";
+
+  function renderCard(cardInfo, col){
+    const el = document.createElement("div");
+    el.className = "match-card" + (cardInfo.kind==="term"? " term":"");
+    el.textContent = cardInfo.label;
+    if(state.matchSolved.has(cardInfo.idx)){
+      el.classList.add("solved");
+    }
+    const isSelected = state.matchSel.some(s=>s.idx===cardInfo.idx && s.kind===cardInfo.kind);
+    if(isSelected) el.classList.add("selected");
+    el.addEventListener("click", ()=>onMatchClick(cardInfo, el));
+    col.appendChild(el);
+  }
+  state.matchTermLayout.forEach(cardInfo=>renderCard(cardInfo, termsCol));
+  state.matchDefLayout.forEach(cardInfo=>renderCard(cardInfo, defsCol));
+
+  if(state.matchSolved.size === state.matchOrder.length && state.matchOrder.length>0){
+    setTimeout(()=> showDone("panel-match", "Alle paren gevonden! 🧩", ()=>initMatch()), 500);
+  }
+}
+function onMatchClick(cardInfo, el){
+  if(state.matchSolved.has(cardInfo.idx)) return;
+  const already = state.matchSel.find(s=>s.idx===cardInfo.idx && s.kind===cardInfo.kind);
+  if(already) return;
+
+  if(state.matchSel.length===1 && state.matchSel[0].kind===cardInfo.kind){
+    state.matchSel = [cardInfo];
+    renderMatch();
+    return;
+  }
+
+  state.matchSel.push(cardInfo);
+  renderMatch();
+
+  if(state.matchSel.length===2){
+    const [a,b] = state.matchSel;
+    if(a.idx===b.idx){
+      state.matchSolved.add(a.idx);
+      handleCorrect();
+      const item = currentTerms()[a.idx];
+      markSeen(item.les+"|"+item.term);
+      state.matchSel = [];
+      renderMatch();
+    } else {
+      handleWrong();
+      el.classList.add("shake");
+      setTimeout(()=>{
+        state.matchSel = [];
+        renderMatch();
+      }, 500);
+    }
+  }
+}
+
+/* ---------- TYPE ---------- */
+function initType(){
+  state.typeOrder = shuffled(currentTerms().map((_,i)=>i));
+  state.typeIdx = 0;
+  renderType();
+}
+function normalize(s){
+  return s.trim().toLowerCase().replace(/\s+/g," ");
+}
+function renderType(){
+  const feedback = document.getElementById("typeFeedback");
+  feedback.textContent = "";
+  feedback.className = "type-feedback";
+  document.getElementById("typeHint").textContent = "";
+  const input = document.getElementById("typeInput");
+  input.value = "";
+  input.disabled = false;
+
+  if(state.typeIdx >= state.typeOrder.length){
+    showDone("panel-type", "Alle begrippen getypt! ⌨️", ()=>initType());
+    return;
+  }
+  const terms = currentTerms();
+  const idx = state.typeOrder[state.typeIdx];
+  const item = terms[idx];
+  document.getElementById("typeDef").textContent = item.def;
+  input.focus();
+  input._answer = item.term;
+  input._les = item.les;
+}
+function checkType(){
+  const input = document.getElementById("typeInput");
+  const feedback = document.getElementById("typeFeedback");
+  const answer = input._answer;
+  const les = input._les;
+  if(!answer || input.disabled) return;
+  const ok = normalize(input.value) === normalize(answer);
+  input.disabled = true;
+  if(ok){
+    feedback.textContent = `Precies goed${namePart()}! ✅`;
+    feedback.className = "type-feedback good";
+    handleCorrect();
+  } else {
+    feedback.textContent = `Bijna${namePart()}! Het juiste begrip is: ${answer}`;
+    feedback.className = "type-feedback bad";
+    handleWrong();
+  }
+  markSeen(les+"|"+answer);
+  setTimeout(()=>{
+    state.typeIdx++;
+    renderType();
+  }, ok ? 900 : 2000);
+}
+document.getElementById("typeCheck").addEventListener("click", checkType);
+document.getElementById("typeInput").addEventListener("keydown", e=>{
+  if(e.key==="Enter") checkType();
+});
+document.getElementById("typeSkip").addEventListener("click", ()=>{
+  state.typeIdx++;
+  renderType();
+});
+
+/* ---------- DONE STATE ---------- */
+function showDone(panelId, message, restartFn){
+  const panel = document.getElementById(panelId);
+  panel.innerHTML = `<div class="done-state">
+      <div class="big">🎉</div>
+      <h2 style="margin:0">${message}</h2>
+      <button class="btn btn-primary" id="restartBtn">Nog een keer</button>
+    </div>`;
+  document.getElementById("restartBtn").addEventListener("click", ()=>{
+    panel.innerHTML = document.getElementById(panelId+"-template");
+    resetGamePanel(panelId);
+  });
+}
+
+const originalPanelHTML = {};
+function cachePanels(){
+  ["panel-flash","panel-quiz","panel-match","panel-type"].forEach(id=>{
+    originalPanelHTML[id] = document.getElementById(id).innerHTML;
+  });
+}
+function resetGamePanel(panelId){
+  document.getElementById(panelId).innerHTML = originalPanelHTML[panelId];
+  rebindPanel(panelId);
+}
+function rebindPanel(panelId){
+  if(panelId==="panel-flash"){
+    document.getElementById("flashCard").addEventListener("click", ()=>{
+      state.flashFlipped = !state.flashFlipped;
+      renderFlash();
+      if(state.flashFlipped){
+        const item = currentTerms()[state.flashIdx];
+        markSeen(item.les+"|"+item.term);
+      }
+    });
+    document.getElementById("flashNext").addEventListener("click", ()=>{
+      const terms = currentTerms();
+      state.flashIdx = (state.flashIdx+1) % terms.length;
+      state.flashFlipped = false;
+      renderFlash();
+    });
+    document.getElementById("flashPrev").addEventListener("click", ()=>{
+      const terms = currentTerms();
+      state.flashIdx = (state.flashIdx-1+terms.length) % terms.length;
+      state.flashFlipped = false;
+      renderFlash();
+    });
+    initFlash();
+  } else if(panelId==="panel-quiz"){
+    initQuiz();
+  } else if(panelId==="panel-match"){
+    initMatch();
+  } else if(panelId==="panel-type"){
+    document.getElementById("typeCheck").addEventListener("click", checkType);
+    document.getElementById("typeInput").addEventListener("keydown", e=>{ if(e.key==="Enter") checkType(); });
+    document.getElementById("typeSkip").addEventListener("click", ()=>{ state.typeIdx++; renderType(); });
+    initType();
+  }
+}
+
+function resetAllGames(){
+  cachePanels();
+  initFlash();
+  initQuiz();
+  initMatch();
+  initType();
+  updateHeader();
+}
+
+/* ---------- TAB SWITCHING ---------- */
+document.querySelectorAll(".tab-btn").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active"));
+    btn.classList.add("active");
+    const game = btn.dataset.game;
+    state.game = game;
+    document.querySelectorAll(".game-panel").forEach(p=>p.classList.remove("active"));
+    document.getElementById("panel-"+game).classList.add("active");
+  });
+});
+
+/* ---------- INIT ---------- */
+loadProgress();
+initLessonPicker();
+initWelcomeScreen();
+cachePanels();
+initFlash();
+initQuiz();
+initMatch();
+initType();
+updateHeader();
+
+})();
+</script>
