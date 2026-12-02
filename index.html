@@ -254,16 +254,38 @@ main{
   color:var(--ink);
   line-height:1.4;
 }
-.flash-context{
-  font-size:0.78rem;
-  color:var(--sub);
-  line-height:1.45;
-  max-height:90px;
-  overflow-y:auto;
-  padding-top:8px;
-  border-top:1px solid var(--line);
+.info-card{
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:16px;
+  overflow:hidden;
 }
-.flash-context:empty{display:none; border-top:none; padding-top:0;}
+.info-card-toggle{
+  width:100%;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:14px 16px;
+  background:none;
+  border:none;
+  font-family:inherit;
+  font-size:0.9rem;
+  font-weight:700;
+  color:var(--ink);
+  cursor:pointer;
+  text-align:left;
+}
+.info-card-icon{font-size:1.1rem; flex:0 0 auto;}
+.info-card-toggle-label{flex:1;}
+.info-card-chev{color:var(--sub); transition:transform .2s ease; flex:0 0 auto;}
+.info-card-toggle[aria-expanded="true"] .info-card-chev{transform:rotate(180deg);}
+.info-card-body{
+  padding:0 16px 16px;
+  font-size:0.88rem;
+  line-height:1.55;
+  color:var(--ink);
+}
+.info-card-body[hidden]{display:none;}
 .flash-controls{
   display:flex;
   gap:10px;
@@ -598,13 +620,20 @@ nav.tabbar{
         <div class="flash-face back">
           <span class="tag" id="flashTagBack">BETEKENIS</span>
           <div class="flash-def" id="flashDef">definitie</div>
-          <div class="flash-context" id="flashContext"></div>
         </div>
       </div>
     </div>
     <div class="flash-controls">
       <button class="btn btn-ghost btn-wide" id="flashPrev">← Vorige</button>
       <button class="btn btn-primary btn-wide" id="flashNext">Volgende →</button>
+    </div>
+    <div class="info-card" id="flashInfoCard" hidden>
+      <button class="info-card-toggle" id="flashInfoToggle" type="button" aria-expanded="false">
+        <span class="info-card-icon">📖</span>
+        <span class="info-card-toggle-label">Achtergrondverhaal</span>
+        <span class="info-card-chev">▾</span>
+      </button>
+      <div class="info-card-body" id="flashInfoBody" hidden></div>
     </div>
   </section>
 
@@ -1039,10 +1068,30 @@ function renderFlash(){
   const item = terms[state.flashIdx];
   document.getElementById("flashTerm").textContent = item.term;
   document.getElementById("flashDef").textContent = item.def;
-  document.getElementById("flashContext").textContent = THEMES[item.theme][item.les].context || "";
   const card = document.getElementById("flashCard");
   card.classList.toggle("flipped", state.flashFlipped);
+
+  const context = THEMES[item.theme][item.les].context;
+  const infoCard = document.getElementById("flashInfoCard");
+  const infoToggle = document.getElementById("flashInfoToggle");
+  const infoBody = document.getElementById("flashInfoBody");
+  infoCard.hidden = !context;
+  if(context){
+    infoBody.textContent = context;
+    infoBody.hidden = true;
+    infoToggle.setAttribute("aria-expanded", "false");
+  }
 }
+function wireFlashInfoToggle(){
+  document.getElementById("flashInfoToggle").addEventListener("click", ()=>{
+    const toggle = document.getElementById("flashInfoToggle");
+    const body = document.getElementById("flashInfoBody");
+    const willShow = body.hidden;
+    body.hidden = !willShow;
+    toggle.setAttribute("aria-expanded", String(willShow));
+  });
+}
+wireFlashInfoToggle();
 document.getElementById("flashCard").addEventListener("click", ()=>{
   state.flashFlipped = !state.flashFlipped;
   renderFlash();
@@ -1299,6 +1348,7 @@ function rebindPanel(panelId){
       state.flashFlipped = false;
       renderFlash();
     });
+    wireFlashInfoToggle();
     initFlash();
   } else if(panelId==="panel-quiz"){
     initQuiz();
